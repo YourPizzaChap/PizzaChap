@@ -79,6 +79,7 @@ app.put("/admin/config", requireAdmin, async (req, res) => {
   try {
     const config = normalizeConfig(req.body || {});
     queue.setConfig(config);
+    scheduleWeeklyRun();
     const persistedToSheets = [];
 
     for (const [key, cinema] of Object.entries(config.cinemas)) {
