@@ -39,22 +39,29 @@ async function processQueue() {
       const job = queue.shift();
       job.status = "running";
       job.startedAt = new Date().toISOString();
+      job.stage = "Отримання сторінки кінотеатру";
       job.updatedAt = job.startedAt;
       try {
         const cinemaConfig = config.cinemas[job.cinema];
         const result = await collectCinema(job.cinema, cinemaConfig, config.parser, progress => {
           job.progress = Math.floor(progress.completed / progress.total * 90);
           job.progressInfo = progress;
+          job.stage = "Обробка сеансів";
           job.updatedAt = new Date().toISOString();
         });
+        job.stage = "Запис у Google Sheets";
+        job.progress = 95;
+        job.updatedAt = new Date().toISOString();
         const saved = await writeSchedule(cinemaConfig.spreadsheetId, result.sessions, { cinema: job.cinema, failed: result.failed });
         lastSchedules.set(job.cinema, result.sessions);
         job.status = "completed";
         job.progress = 100;
         job.result = { ...result, persisted: saved };
+        job.stage = "Завершено";
         job.finishedAt = new Date().toISOString();
       } catch (error) {
         job.status = "failed";
+        job.stage = "Помилка";
         job.error = error.message;
         job.details = error.details || null;
         job.finishedAt = new Date().toISOString();
