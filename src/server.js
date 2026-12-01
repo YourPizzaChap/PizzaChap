@@ -139,13 +139,26 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: "Internal server error" });
 });
 
-cron.schedule("0 0 * * 2", () => {
+function weekdayNumber(day) {
+  return ({ sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 })[day] ?? 2;
+}
+
+function scheduleWeeklyRun() {
   const config = queue.getConfig();
-  if (config.parser.enabled) {
-    const ids = queue.enqueue(activeCinemas(), "scheduled");
-    console.log("[scheduler] Tuesday 00:00 Europe/Kyiv run queued:", ids.length);
-  }
-}, { timezone: "Europe/Kyiv" });
+  const [hour, minute] = String(config.parser.startTime || "00:00").split(":").map(Number);
+  const day = weekdayNumber(config.parser.weekday || "tuesday");
+  const expression = `${minute} ${hour} * * ${day}`;
+  cron.schedule(expression, () => {
+    const current = queue.getConfig();
+    if (current.parser.enabled) {
+      const ids = queue.enqueue(activeCinemas(), "scheduled");
+      console.log(`[scheduler] Weekly ${current.parser.weekday} ${current.parser.startTime} Europe/Kyiv run queued:`, ids.length);
+    }
+  }, { timezone: "Europe/Kyiv" });
+  console.log("[scheduler] Registered weekly schedule:", expression, "Europe/Kyiv");
+}
+
+scheduleWeeklyRun();
 
 async function start() {
   try {
