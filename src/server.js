@@ -2,7 +2,7 @@ const express = require("express");
 const helmet = require("helmet");
 const cron = require("node-cron");
 const { DEFAULT_CONFIG, normalizeConfig } = require("./config");
-const { readConfig, saveConfig } = require("./google-sheets");
+const { readConfig, saveConfig, readSchedule } = require("./google-sheets");
 const queue = require("./job-queue");
 
 const app = express();
@@ -28,8 +28,25 @@ async function restoreConfig() {
     if(!cinema.spreadsheetId) continue;
     try {
       const saved=await readConfig(cinema.spreadsheetId);
-      if(saved) { queue.setConfig(saved); console.log("[config] Restored config from Config tab for",key); return; }
-    } catch(error) { console.warn("[config] Could not restore from Sheets:",error.message); }
+      if(saved) {
+        queue.setConfig(saved);
+        console.log("[config] Restored config from Config tab for",key);
+        return;
+      }
+    } catch(error) {
+      console.warn("[config] Could not restore config from Sheets for",key,":",error.message);
+    }
+  }
+  const defaults = normalizeConfig(DEFAULT_CONFIG);
+  queue.setConfig(defaults);
+  for (const [key, cinema] of Object.entries(defaults.cinemas)) {
+    if (!cinema.enabled || !cinema.spreadsheetId) continue;
+    try {
+      await saveConfig(cinema.spreadsheetId, defaults);
+      console.log("[config] Initialized Config tab for",key);
+    } catch(error) {
+      console.error("[config] Could not initialize Config tab for",key,":",error.message);
+    }
   }
 }
 app.get("/health",(_req,res)=>res.status(200).json({ok:true,service:"multistaff-multiplex-parser",timestamp:new Date().toISOString(),adminTokenConfigured:Boolean(token)}));
@@ -66,7 +83,16 @@ app.get("/schedules/:cinema",(req,res)=>{
   const cinema=req.params.cinema;
   if(!["atmosfera","karavan","retroville"].includes(cinema)) return res.status(404).json({error:"Unknown cinema"});
   res.set("Cache-Control","no-store");
-  res.json({ok:true,cinema,sessions:queue.getSchedule(cinema)});
+  try {
+    const cinemaConfig = queue.getConfig().cinemas[cinema];
+    const cached = queue.getSchedule(cinema);
+    const sessions = cached.length ? cached : (cinemaConfig?.spreadsheetId ? await readSchedule(cinemaConfig.spreadsheetId) : []);
+    res.set("Cache-Control","no-store");
+    res.json({ok:true,cinema,sessions});
+  } catch(error) {
+    console.error("[schedule] Could not read schedule:",error.message);
+    res.status(503).json({ok:false,error:"Could not load the saved schedule."});
+  }
 });
 app.use((err,_req,res,_next)=>{
   console.error("[http] Unhandled request error:",err);
