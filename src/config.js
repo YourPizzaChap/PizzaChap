@@ -18,7 +18,7 @@ const DEFAULT_CONFIG = {
     karavan: {
       enabled: true,
       spreadsheetId: "1MW0m-soyVUkz7CKKQ-9PQkSFnwpARIS0zSdpwxPImJ0",
-      cinemaUrl: "https://multiplex.ua/cinema/dnipro/karavandnepr"
+      cinemaUrl: "https://multiplex.ua/cinema/kyiv/karavan"
     },
     retroville: {
       enabled: false,
@@ -43,7 +43,7 @@ function normalizeConfig(input = {}) {
     cinemas[key] = {
       enabled: typeof incoming.enabled === "boolean" ? incoming.enabled : fallback.enabled,
       spreadsheetId,
-      cinemaUrl: fallback.cinemaUrl
+      cinemaUrl: String(incoming.cinemaUrl || fallback.cinemaUrl || "").trim()
     };
     if (!spreadsheetId) cinemas[key].enabled = false;
   }
